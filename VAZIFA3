@@ -1,0 +1,80 @@
+#================================================= MAIN.PY====================================================
+
+from  fastapi import FastAPI, Depends
+import uvicorn
+from sqlalchemy.orm import Session
+
+from database import Base, get_db, engine
+from schemas import BookCreate, BookResponse
+from models import Book
+
+Base.metadata.create_all(engine)
+
+app = FastAPI()
+
+
+@app.post('/books/')
+def book(book: BookCreate, db: Session = Depends(get_db)) -> BookResponse:
+    db_book = Book(**book.__dict__)
+    db.add(db_book)
+    db.commit()
+    db.refresh(db_book)
+    return db_book
+
+
+if __name__ == '__main__':
+    uvicorn.run(app)
+
+
+#================================================= MODALS.PY====================================================
+
+from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import String
+from typing import Optional
+from database import Base
+
+class Book(Base):
+    __tablename__ = 'books'
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255))
+    author: Mapped[Optional[str]] = mapped_column(String(100), nullable=True),
+    price: Mapped[int]
+
+
+
+#================================================= SCHEMS.PY====================================================
+
+from pydantic import BaseModel
+
+class BookCreate(BaseModel):
+    name: str
+    author: str = None
+    price: int
+
+class BookResponse(BookCreate):
+    id: int
+
+    class Config:
+        from_attributes = True
+
+#================================================= DATABASE.PY====================================================
+
+from sqlalchemy.orm import DeclarativeBase, create_session
+from sqlalchemy import create_engine
+
+db_url = "sqllite:///./main.db"
+
+engine = create_engine(db_url, echo=True)
+
+LocalSession = create_session(engine)
+
+class Base(DeclarativeBase):
+    pass
+
+
+def get_db():
+    try:
+        db = LocalSession
+    finally:
+        db.close()
